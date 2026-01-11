@@ -11,7 +11,7 @@ from .services import ChapaServices
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.shortcuts import get_object_or_404
-
+from .tasks import send_booking_confirmation_email
 
 
 
@@ -46,7 +46,7 @@ class ListingViewSet(viewsets.ModelViewSet):
 
 
 class BookingViewSet(viewsets.ModelViewSet):
-    queryset = Booking.objects.all()
+    queryset = Booking.objects.all().order_by('-created_at')
     serializer_class = BookingSerializer
     permission_classes = [permissions.AllowAny]
     filter_backends = [DjangoFilterBackend]
@@ -80,6 +80,16 @@ class BookingViewSet(viewsets.ModelViewSet):
         # Permission makes sure only the guest can create
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        
+        # Trigger background email task
+        send_booking_confirmation_email.delay(
+            to_email=request.user.email,
+            listing_title=serializer.validated_data['listing'].title,
+            check_in=serializer.validated_data['start_date'],
+            check_out=serializer.validated_data['end_date']
+        )
+        
+        
 
         booking: Booking = serializer.save()
 
