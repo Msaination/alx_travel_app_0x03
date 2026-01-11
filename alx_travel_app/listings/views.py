@@ -122,73 +122,14 @@ class BookingViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Cannot delete a confirmed booking. Set status to canceled instead.")
         instance.delete()
 
-class VerifyPaymentAPIView(APIView):
-    def get(self, request: Request, transaction_id: str, *args, **kwargs):
-        booking = get_object_or_404(Booking, booking_id=transaction_id)
-        chapa = ChapaServices()
-        response = chapa.verify_payment(transaction_id)
-        if response and response.get("status") == "success":
-            payment_data = response["data"]
-            payment_status = payment_data.get("status")
-
-            if payment_status == "successful":
-                booking.status = "confirmed"
-                booking.save()
-                return Response(
-                    {
-                        "message": "Payment verified and booking confirmed.",
-                        "booking_id": str(booking.booking_id),
-                        "status": booking.status
-                    },
-                    status=status.HTTP_200_OK
-                )
-            else:
-                return Response(
-                    {"error": "Payment not successful."},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-        else:
-            return Response(
-                {"error": "Failed to verify payment."},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
-        
 # class VerifyPaymentAPIView(APIView):
-#     permission_classes = [permissions.IsAuthenticated]
-
-#     @swagger_auto_schema(
-#         responses={
-#             200: openapi.Response(
-#                 description="Payment verified successfully",
-#                 schema=openapi.Schema(
-#                     type=openapi.TYPE_OBJECT,
-#                     properties={
-#                         'message': openapi.Schema(type=openapi.TYPE_STRING),
-#                         'booking_id': openapi.Schema(type=openapi.TYPE_STRING),
-#                         'status': openapi.Schema(type=openapi.TYPE_STRING),
-#                     }
-#                 )
-#             ),
-#             400: "Bad Request",
-#             500: "Internal Server Error"
-#         }
-#     )
 #     def get(self, request: Request, transaction_id: str, *args, **kwargs):
+#         booking = get_object_or_404(Booking, booking_id=transaction_id)
 #         chapa = ChapaServices()
 #         response = chapa.verify_payment(transaction_id)
-
 #         if response and response.get("status") == "success":
 #             payment_data = response["data"]
-#             booking_id = payment_data.get("tx_ref")
 #             payment_status = payment_data.get("status")
-
-#             try:
-#                 booking = Booking.objects.get(booking_id=booking_id)
-#             except Booking.DoesNotExist:
-#                 return Response(
-#                     {"error": "Booking not found."},
-#                     status=status.HTTP_400_BAD_REQUEST
-#                 )
 
 #             if payment_status == "successful":
 #                 booking.status = "confirmed"
@@ -211,6 +152,65 @@ class VerifyPaymentAPIView(APIView):
 #                 {"error": "Failed to verify payment."},
 #                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
 #             )
+    
+class VerifyPaymentAPIView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @swagger_auto_schema(
+        responses={
+            200: openapi.Response(
+                description="Payment verified successfully",
+                schema=openapi.Schema(
+                    type=openapi.TYPE_OBJECT,
+                    properties={
+                        'message': openapi.Schema(type=openapi.TYPE_STRING),
+                        'booking_id': openapi.Schema(type=openapi.TYPE_STRING),
+                        'status': openapi.Schema(type=openapi.TYPE_STRING),
+                    }
+                )
+            ),
+            400: "Bad Request",
+            500: "Internal Server Error"
+        }
+    )
+    def get(self, request: Request, transaction_id: str, *args, **kwargs):
+        chapa = ChapaServices()
+        response = chapa.verify_payment(transaction_id)
+
+        if response and response.get("status") == "success":
+            payment_data = response["data"]
+            booking_id = payment_data.get("tx_ref")
+            payment_status = payment_data.get("status")
+
+            try:
+                booking = Booking.objects.get(booking_id=booking_id)
+            except Booking.DoesNotExist:
+                return Response(
+                    {"error": "Booking not found."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            if payment_status == "successful":
+                booking.status = "confirmed"
+                booking.save()
+                return Response(
+                    {
+                        "message": "Payment verified and booking confirmed.",
+                        "booking_id": str(booking.booking_id),
+                        "status": booking.status
+                    },
+                    status=status.HTTP_200_OK
+                )
+            else:
+                return Response(
+                    {"error": "Payment not successful."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+        else:
+            return Response(
+                {"error": "Failed to verify payment."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
 
 class ReviewViewSet(viewsets.ModelViewSet):
     serializer_class = ReviewSerializer
